@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKY GUARDIAN — Water Bomber Penyelamat Hutan</title>
+<style>
+  :root {
+    --panel: rgba(12, 24, 38, 0.72);
+    --panel-border: rgba(255, 255, 255, 0.18);
+    --text: #eef4fa;
+    --muted: #b8c9d8;
+    --accent: #ff8c1a;
+    --water: #37a9e8;
+    --ok: #3ecf6e;
+    --warn: #ffc93c;
+    --danger: #ff4d4d;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0c1826;
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color: var(--text); }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .panel { background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(4px);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.35); }
+  .panel .label { font-size: 10px; letter-spacing: 2px; color: var(--muted);
+    text-transform: uppercase; margin-bottom: 2px; }
+  .panel .value { font-size: 22px; font-weight: 700; line-height: 1.1; }
+  .panel .unit { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+  #instruments { position: absolute; top: 14px; left: 14px; display: flex; gap: 10px; }
+  #instruments .panel { min-width: 96px; text-align: center; }
+  #compass { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  #compass-dial { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--muted);
+    position: relative; flex: none; }
+  #compass-needle { position: absolute; inset: 2px; transition: transform 0.15s linear; }
+  #compass-needle::before { content: ""; position: absolute; left: 50%; top: 0;
+    transform: translateX(-50%); border: 6px solid transparent; border-bottom: 12px solid var(--accent); }
+  #compass-needle::after { content: "N"; position: absolute; left: 50%; top: 2px;
+    transform: translateX(-50%); font-size: 9px; font-weight: 700; color: var(--accent); }
+
+  #forest-panel { position: absolute; top: 14px; right: 14px; width: 240px; }
+  #forest-panel .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 0.3s ease; }
+  .bar-fill.ok { background: linear-gradient(90deg, #2fae5f, #5fe08a); }
+  .bar-fill.warn { background: linear-gradient(90deg, #e8a800, #ffd94a); }
+  .bar-fill.danger { background: linear-gradient(90deg, #d42a2a, #ff7a5c); }
+  .bar-fill.tank { background: linear-gradient(90deg, #1f7fc4, #6ec6ff); }
+  #forest-panel .fires { font-size: 15px; font-weight: 700; margin-top: 8px; }
+  #forest-panel .fires b { color: var(--accent); font-size: 20px; }
+  #wind { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  #tank-panel { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    width: 320px; text-align: center; }
+  #tank-panel .row { display: flex; justify-content: space-between; margin-bottom: 5px; }
+  #tank-panel .bar { height: 16px; }
+
+  #score-panel { position: absolute; bottom: 16px; left: 14px; }
+  #score-panel .value { font-size: 26px; color: #ffd94a; }
+
+  #minimap-wrap { position: absolute; bottom: 16px; right: 14px; text-align: right; }
+  #minimap { border: 2px solid var(--panel-border); border-radius: 10px;
+    background: #3f7a34; box-shadow: 0 4px 18px rgba(0,0,0,0.4); }
+  #minimap-wrap .label { font-size: 10px; letter-spacing: 2px; color: #eef4fa;
+    text-transform: uppercase; margin-top: 4px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
+
+  #mission-msg { position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px;
+    padding: 10px 22px; font-size: 17px; font-weight: 600; text-align: center;
+    opacity: 0; transition: opacity 0.3s ease; max-width: 80vw; }
+  #mission-msg.show { opacity: 1; }
+
+  #terrain-warning { position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
+    font-size: 30px; font-weight: 800; color: var(--danger);
+    text-shadow: 0 0 14px rgba(255,60,60,0.8); letter-spacing: 3px;
+    opacity: 0; transition: opacity 0.2s ease; }
+  #terrain-warning.show { opacity: 1; animation: blink 0.5s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+
+  #pause-msg { position: absolute; top: 42%; left: 50%; transform: translateX(-50%);
+    font-size: 26px; font-weight: 700; letter-spacing: 4px; opacity: 0; }
+  #pause-msg.show { opacity: 1; }
+
+  /* Strip dashboard mode kokpit */
+  #cockpit-strip { position: absolute; bottom: 0; left: 0; right: 0; height: 74px;
+    background: linear-gradient(180deg, rgba(10,18,28,0.25), rgba(8,14,22,0.92));
+    border-top: 2px solid rgba(120,200,255,0.35); display: none;
+    justify-content: center; gap: 46px; align-items: center; }
+  #cockpit-strip.show { display: flex; }
+  #cockpit-strip .gauge { text-align: center; }
+  #cockpit-strip .gauge .label { font-size: 10px; letter-spacing: 2px; color: #8fb8d8; }
+  #cockpit-strip .gauge .value { font-size: 24px; font-weight: 700; color: #aee6ff;
+    text-shadow: 0 0 12px rgba(90,180,255,0.7); }
+
+  /* ---------- Layar overlay ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex;
+    align-items: center; justify-content: center;
+    background: linear-gradient(160deg, rgba(8,20,34,0.82), rgba(20,40,20,0.72)); }
+  .card { max-width: 640px; width: calc(100% - 40px); background: rgba(14,28,44,0.92);
+    border: 1px solid var(--panel-border); border-radius: 18px; padding: 30px 34px;
+    box-shadow: 0 12px 50px rgba(0,0,0,0.6); text-align: center; }
+  .card h1 { font-size: 46px; letter-spacing: 4px; color: #ffb347;
+    text-shadow: 0 3px 0 rgba(0,0,0,0.4); }
+  .card h1 .sky { color: #6ec6ff; }
+  .card h2 { font-size: 15px; letter-spacing: 3px; color: var(--muted);
+    text-transform: uppercase; margin: 4px 0 16px; }
+  .card p { font-size: 15px; line-height: 1.6; color: #d7e4ef; margin-bottom: 12px; }
+  .card .goal { background: rgba(255,140,26,0.14); border: 1px solid rgba(255,140,26,0.45);
+    border-radius: 10px; padding: 10px 14px; font-weight: 600; margin: 14px 0; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; text-align: left;
+    font-size: 13.5px; margin: 16px 0 20px; color: #c9d9e6; }
+  .controls b { display: inline-block; min-width: 118px; color: #fff; }
+  .controls kbd { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 5px; padding: 1px 7px; font-family: inherit; font-weight: 700; }
+  .btn { pointer-events: auto; cursor: pointer; border: none; border-radius: 12px;
+    padding: 14px 38px; font-size: 18px; font-weight: 800; letter-spacing: 1px;
+    color: #fff; background: linear-gradient(180deg, #ff9a2a, #e8541d);
+    box-shadow: 0 6px 0 #a83a10, 0 10px 24px rgba(0,0,0,0.45); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #a83a10; }
+  .btn.secondary { background: linear-gradient(180deg, #3a6ea8, #2a4f7a);
+    box-shadow: 0 6px 0 #1c3550, 0 10px 24px rgba(0,0,0,0.45); font-size: 14px; padding: 10px 22px; }
+  .end-title { font-size: 44px; letter-spacing: 3px; font-weight: 800; }
+  .end-title.win { color: #5fe08a; text-shadow: 0 0 24px rgba(80,220,130,0.55); }
+  .end-title.lose { color: #ff6a5c; text-shadow: 0 0 24px rgba(255,80,60,0.55); }
+  #end-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; }
+  #end-stats div { background: rgba(255,255,255,0.07); border-radius: 10px; padding: 12px; }
+  #end-stats span { display: block; font-size: 11px; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--muted); }
+  #end-stats b { font-size: 24px; color: #ffd94a; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 14px; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<!-- ================= HUD ================= -->
+<div id="hud" class="hidden">
+  <div id="instruments">
+    <div class="panel"><div class="label">Altitude</div><div class="value" id="alt">0 m</div></div>
+    <div class="panel"><div class="label">Speed</div><div class="value" id="speed">0 km/h</div></div>
+    <div class="panel"><div class="label">Heading</div>
+      <div id="compass"><div id="compass-dial"><div id="compass-needle"></div></div>
+      <div class="value" id="heading">0°</div></div>
+    </div>
+  </div>
+
+  <div id="forest-panel" class="panel">
+    <div class="row"><span class="label">Kesehatan Hutan</span><span class="value" id="forest-pct" style="font-size:16px">100%</span></div>
+    <div class="bar"><div class="bar-fill ok" id="forest-bar" style="width:100%"></div></div>
+    <div class="fires">🔥 Titik api tersisa: <b id="fires-left">6</b></div>
+    <div id="wind">Angin Barat → Timur</div>
+  </div>
+
+  <div id="tank-panel" class="panel">
+    <div class="row"><span class="label">Tangki Air</span><span class="value" id="tank-pct" style="font-size:16px">100%</span></div>
+    <div class="bar"><div class="bar-fill tank ok" id="tank-fill" style="width:100%"></div></div>
+  </div>
+
+  <div id="score-panel" class="panel">
+    <div class="label">Skor</div>
+    <div class="value" id="score">0</div>
+  </div>
+
+  <div id="minimap-wrap">
+    <canvas id="minimap" width="160" height="160"></canvas>
+    <div class="label">Peta Hutan</div>
+  </div>
+
+  <div id="mission-msg"></div>
+  <div id="terrain-warning">⚠ TERRAIN!</div>
+  <div id="pause-msg">⏸ PAUSED</div>
+
+  <div id="cockpit-strip">
+    <div class="gauge"><div class="label">ALT</div><div class="value" id="cockpit-alt">0 m</div></div>
+    <div class="gauge"><div class="label">SPEED</div><div class="value"><span id="cockpit-speed">0</span> <span style="font-size:13px">km/h</span></div></div>
+    <div class="gauge"><div class="label">TANGKI</div><div class="value" id="cockpit-tank">100%</div></div>
+    <div class="gauge"><div class="label">API</div><div class="value" id="cockpit-fires">6</div></div>
+  </div>
+</div>
+
+<!-- ================= BRIEFING ================= -->
+<div id="briefing" class="overlay">
+  <div class="card">
+    <h1><span class="sky">SKY</span> GUARDIAN</h1>
+    <h2>Water Bomber &middot; Penyelamat Hutan</h2>
+    <p>Musim kemarau membakar hutan. Enam titik api menyala dan terus menyebar.
+       Kamu pilot <b>Elang Api</b>, satu-satunya water bomber di pangkalan.
+       Isi tangki di danau, jatuhkan air ke kobaran api, dan selamatkan hutan sebelum semuanya hangus.</p>
+    <div class="goal">🎯 Tujuan: padamkan SEMUA titik api sebelum kesehatan hutan mencapai 0%.</div>
+    <div class="controls">
+      <div><b><kbd>W</kbd> / <kbd>S</kbd></b> Throttle naik / turun</div>
+      <div><b><kbd>↑</kbd> <kbd>↓</kbd></b> Pitch (naik / turun)</div>
+      <div><b><kbd>←</kbd> <kbd>→</kbd></b> Bank / belok</div>
+      <div><b><kbd>Spasi</kbd></b> Jatuhkan air (30 tangki)</div>
+      <div><b><kbd>C</kbd></b> Ganti kamera</div>
+      <div><b><kbd>M</kbd></b> Suara hidup / mati</div>
+      <div><b><kbd>P</kbd></b> Pause &nbsp; <b><kbd>R</kbd></b> Restart</div>
+      <div><b>Mouse drag</b> Geser kamera chase</div>
+    </div>
+    <p style="font-size:13.5px">💧 Scoop: terbang rendah (&lt; 15 m) di atas danau biru untuk mengisi tangki.
+       Angin bertiup dari barat — asap hanyut ke timur. Skor: 1000 per api + bonus hutan &amp; waktu.</p>
+    <button class="btn" id="btn-start">🚁 MULAI MISI</button>
+    <div class="hint">atau tekan <kbd>Enter</kbd> &nbsp;·&nbsp; <button class="btn secondary" id="btn-mute">🔊 Suara: Hidup</button></div>
+  </div>
+</div>
+
+<!-- ================= MENANG / KALAH ================= -->
+<div id="end-screen" class="overlay hidden">
+  <div class="card">
+    <div class="end-title win" id="end-title">MISSION COMPLETE</div>
+    <p id="end-subtitle" style="margin-top:10px"></p>
+    <div id="end-stats"></div>
+    <button class="btn" id="btn-restart">🔄 TERBANG LAGI</button>
+    <div class="hint">atau tekan <kbd>Enter</kbd> untuk restart</div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/config.js"></script>
+<script src="src/world.js"></script>
+<script src="src/fire.js"></script>
+<script src="src/aircraft.js"></script>
+<script src="src/water.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/shots.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
